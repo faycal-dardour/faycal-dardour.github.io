@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contrôle de VL : exemple OPCVM avec vrais cours et exemple private equity</title>
+<style>
+  :root{--bleu:#12336b;--rouge:#fbe3e1;--orange:#fbf3dc;--vert:#e6effb;--gris:#f3f7fd;--txt:#14223b}
+  *{box-sizing:border-box}
+  h1{color:#12336b}h1::after{content:"";display:block;width:64px;height:4px;border-radius:2px;background:#c8920f;margin-top:12px}h2{color:#12336b}
+  body{font-family:"Segoe UI",Arial,sans-serif;color:var(--txt);max-width:1060px;margin:0 auto;padding:20px 16px 60px;line-height:1.45}
+  h1{font-size:26px;margin:0 0 4px}
+  h2{font-size:20px;margin:28px 0 8px}
+  h3{font-size:16px;margin:18px 0 6px}
+  .sous{color:#55637c;margin:0 0 14px}
+  .onglets{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0;border-bottom:2px solid var(--bleu)}
+  .onglets button{border:0;background:#e6effb;padding:10px 16px;font-size:15px;cursor:pointer;border-radius:8px 8px 0 0;font-family:inherit}
+  .onglets button.actif{background:var(--bleu);color:#fff}
+  section.onglet{display:none}section.onglet.actif{display:block}
+  .note{background:#f3f7fd;border-left:4px solid var(--bleu);padding:10px 14px;border-radius:4px;margin:10px 0}
+  .attention{background:#fbf3dc;border-left:4px solid #c8920f;padding:10px 14px;border-radius:4px;margin:10px 0}
+  .cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+  .carte{background:var(--gris);border-radius:8px;padding:10px 12px}
+  .carte b{display:block;font-size:20px}
+  .carte span{font-size:12px;color:#55637c}
+  .scenarios{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .scenarios button{border:1px solid var(--bleu);background:#fff;color:var(--bleu);padding:8px 12px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:14px}
+  .scenarios button.actif{background:var(--bleu);color:#fff}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0}
+  th{background:var(--bleu);color:#fff;padding:6px 8px;text-align:left;position:sticky;top:0}
+  td{padding:5px 8px;border-bottom:1px solid #d7e1f0}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  tr.rouge td{background:var(--rouge)}tr.orange td{background:var(--orange)}tr.vert td{background:var(--vert)}
+  td.flag{background:#f3b9b3;font-weight:600}
+  td.flag2{background:#f0d58a;font-weight:600}
+  .tableau{overflow-x:auto}
+  svg{width:100%;height:auto;background:#fff;border:1px solid #d7e1f0;border-radius:6px}
+  .legende{font-size:13px;color:#55637c;margin:4px 0}
+  .grille2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:760px){.grille2{grid-template-columns:1fr}}
+  .bloc{background:var(--gris);border-radius:8px;padding:12px 14px}
+  ul{margin:6px 0 6px 20px;padding:0}
+  .pastille{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+  .p-rouge{background:#f3b9b3}.p-orange{background:#f0d58a}.p-vert{background:#c5dbf7}
+  small{color:#55637c}
+</style>
+</head>
+<body>
+<h1>Contrôle quotidien de la VL</h1>
+<p class="sous">Description du contrôle d'un fonds actions (<b>5 cours réels</b> sur 1 mois) et d'un fonds de <b>private equity</b> (chiffres fictifs).</p>
+
+<div class="onglets">
+  <button class="actif" data-o="opc">1. OPCVM (vrais cours)</button>
+  <button data-o="pe">2. Private equity (exemple inventé)</button>
+</div>
+
+<!-- ============ OPCVM ============ -->
+<section class="onglet actif" id="opc">
+  <div class="note">
+    <b>Le fonds :</b> « Fonds Actions France Exemple », un fonds <b>fictif</b> de 10 000 parts, avec 5 actions du CAC 40 (LVMH, TotalEnergies, Sanofi, Airbus, BNP Paribas)
+    et un peu de liquidités. <b>Les cours sont vrais</b> (clôtures Euronext Paris du 16/11/2026 au 16/12/2026, source : Yahoo Finance). Les quantités, les liquidités et les frais (1,2 % par an) sont inventés.
+    La VL est recalculée chaque jour : <i>(Σ quantité × cours + liquidités − frais courus) ÷ nombre de parts</i>.
+  </div>
+
+  <h3>Situations étudiées</h3>
+  <div class="scenarios" id="boutons"></div>
+  <p id="texteScenario" class="legende"></p>
+
+  <div class="cartes" id="cartes"></div>
+  <div id="impact"></div>
+
+  <h3>VL du fonds et CAC 40 (base 100)</h3>
+  <div id="graphique"></div>
+  <p class="legende">Les traits rouges marquent les jours où le contrôle lève une alerte.</p>
+
+  <h3>Alertes du contrôle</h3>
+  <div class="tableau" id="alertes"></div>
+
+  <h3>Détail jour par jour</h3>
+  <div class="tableau" id="detail"></div>
+
+  <h3>Les contrôles appliqués</h3>
+  <ul>
+    <li><b>Cours manquant</b> : une ligne n'a pas de cours (le système la valorise à zéro) → critique.</li>
+    <li><b>Cours inchangé</b> : même cours que la veille. 1 jour : à vérifier, 2 jours ou plus : critique.</li>
+    <li><b>Variation de cours trop forte</b> : plus de 8 % en un jour sur une action → à vérifier ; plus de 20 % → critique.</li>
+    <li><b>Quantité modifiée</b> : la quantité d'une ligne change sans opération enregistrée → critique.</li>
+    <li><b>VL qui bouge trop</b> : plus de 3 % en un jour → à vérifier.</li>
+    <li><b>Écart avec l'indice</b> : la variation de la VL s'écarte de celle du CAC 40 de plus de 1,5 point → à vérifier ; plus de 4 points → critique.</li>
+  </ul>
+  <h3>Lecture des alertes</h3>
+<div class="tableau"><table><tr><th>Quand cette alerte est indiquée</th><th>Elle signifie</th><th>La vérification porte sur</th></tr>
+<tr><td><b>Cours manquant</b></td><td>Une ligne n'a pas de cours et est valorisée à zéro.</td><td>La source de prix et la date du dernier cours disponible.</td></tr>
+<tr><td><b>Cours inchangé</b></td><td>Le cours est identique à celui de la veille.</td><td>Une suspension de cotation ou une panne de la source.</td></tr>
+<tr><td><b>Variation de cours</b></td><td>Une action varie de plus de 8 % (ou 20 %) en un jour.</td><td>Une deuxième source de prix et l'actualité de la société.</td></tr>
+<tr><td><b>Quantité modifiée</b></td><td>Le nombre de titres change sans opération enregistrée.</td><td>Les ordres et la position chez le dépositaire.</td></tr>
+<tr><td><b>VL qui bouge trop</b></td><td>La VL varie de plus de 3 % en un jour.</td><td>Les lignes qui expliquent la variation.</td></tr>
+<tr><td><b>Écart avec l'indice</b></td><td>La VL s'éloigne nettement du CAC 40.</td><td>La composition du fonds, les cours et les quantités.</td></tr>
+</table></div>
+<div class="attention">Une alerte indique un point à vérifier, elle ne prouve pas une erreur. Exemple : Sanofi gagne environ 10 % le 24/11 dans les cours réels.</div>
+</section>
+
+<!-- ============ PRIVATE EQUITY ============ -->
+<section class="onglet" id="pe">
+  <div class="attention">
+    <b>Exemple inventé.</b> Un fonds de private equity n'a pas de cours de bourse : tous les chiffres ci-dessous sont fictifs et ne servent qu'à montrer ce que l'on contrôle.
+  </div>
+  <h3>Ce qui change par rapport à un OPCVM</h3>
+  <div class="tableau">
+  <table>
+    <tr><th></th><th>OPCVM (ci-dessus)</th><th>Private equity</th></tr>
+    <tr><td><b>Fréquence de la valeur</b></td><td>Chaque jour</td><td>Chaque trimestre, souvent avec du retard</td></tr>
+    <tr><td><b>D'où vient le prix</b></td><td>Cours de bourse, vérifiables sur plusieurs sources</td><td>Valeur estimée par le gérant du fonds (appelé « GP ») : pas de deuxième source</td></tr>
+    <tr><td><b>Ce qui bouge le plus</b></td><td>Le cours des titres</td><td>Les flux : appels de fonds et distributions</td></tr>
+    <tr><td><b>Ce qu'on contrôle</b></td><td>Cours, quantités, écart avec l'indice</td><td>Cohérence de la valeur avec les flux, montants des appels, argent reçu, âge de la dernière valeur</td></tr>
+  </table>
+  </div>
+
+  <h3>Fonds de private equity fictif : engagement de 1 000 000 €</h3>
+  <p class="legende">Déjà appelé avant 2026 : 290 000 €. Valeur du fonds au 31/12/2025 : 300 000 €. « Appel de fonds » : le gérant demande à l'investisseur de verser une partie de son engagement. « Distribution » : le fonds lui rend de l'argent.</p>
+  <div class="tableau" id="peTable"></div>
+  <div class="cartes" id="peCartes"></div>
+  <h3>Alertes du contrôle</h3>
+  <div class="tableau" id="peAlertes"></div>
+  <h3>Contrôles appliqués</h3>
+  <ul>
+    <li><b>Cohérence de la valeur :</b> valeur précédente + appels − distributions + gain ou perte rapporté doit être égale à la valeur donnée par le gérant (écart de plus de 1 % : à vérifier).</li>
+    <li><b>Appel de fonds :</b> le montant comptabilisé doit être celui de l'avis du gérant.</li>
+    <li><b>Distribution :</b> l'argent reçu à la banque doit être comptabilisé (sinon, c'est un « suspens » à justifier).</li>
+    <li><b>Âge de la valeur :</b> plus de 90 jours sans nouvelle valeur : à relancer.</li>
+    <li><b>Part de l'engagement appelée :</b> ne doit jamais dépasser 100 %, et permet de prévoir la trésorerie à garder.</li>
+  </ul>
+</section>
+
+<script>
+const DATA = {"dates": ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16"], "MC": [404, 393, 388.1, 391.9, 381.95, 388.8, 394.7, 391, 401.05, 400.95, 395.75, 398, 395.45, 398.8, 396.65, 399, 395.05, 395.85, 386.7, 388, 380.55, 370.4, 357.7], "TTE": [81.96, 81.98, 79.81, 79.16, 78.19, 77.49, 77.68, 77.28, 78.36, 78.56, 79.14, 80.47, 82.25, 80.92, 80.55, 81.05, 80.46, 80.89, 79.77, 76.13, 76, 73.91, 73.8], "SAN": [88.32, 86.56, 86.25, 83.79, 84.92, 85.26, 93.58, 98.16, 98.83, 97.65, 97.95, 100.44, 100.8, 100.44, 99.63, 99.02, 98.83, 98.89, 97.3, 98.33, 98.24, 98.72, 97.58], "AIR": [204.15, 201.1, 197.78, 198.14, 189.96, 195.72, 193.64, 190, 193.84, 195.72, 193.54, 190.42, 202.6, 202.85, 200.85, 198.46, 196.78, 201.7, 201.15, 202.6, 200.5, 200.1, 195.72], "BNP": [95.44, 93.82, 92, 92.05, 89.55, 91.48, 90.28, 88.22, 90.64, 91.92, 91.34, 92.76, 94.41, 93.5, 93.44, 94.24, 93.88, 94.79, 92.97, 91.5, 91.75, 90.14, 89.34], "CAC": [8352, 8216.78, 8146.83, 8080.74, 7927.75, 8044.84, 8040.49, 7980.57, 8108.74, 8156.09, 8150.11, 8217.69, 8359.09, 8365.59, 8347.4, 8346.75, 8310.46, 8375.78, 8260.81, 8230.29, 8216.08, 8124.02, 8012.95]};
+const D = DATA.dates, IDX = DATA.CAC;
+const TICK = ["MC","TTE","SAN","AIR","BNP"];
+const NOM = {MC:"LVMH",TTE:"TotalEnergies",SAN:"Sanofi",AIR:"Airbus",BNP:"BNP Paribas"};
+const Q0 = {MC:480,TTE:2400,SAN:2200,AIR:960,BNP:2050};
+const CASH = 25000, PARTS = 10000, FRAIS = 0.012;
+const fr = d => d.slice(8)+"/"+d.slice(5,7);
+const e0 = n => Math.round(n).toLocaleString("fr-FR");
+const e2 = n => n.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pc = n => (n>=0?"+":"")+(n*100).toFixed(2).replace(".",",")+" %";
+const i_ = d => D.indexOf(d);
+
+/* ---------- scénarios d'erreur ---------- */
+const SC = {
+  aucun:{titre:"Données réelles", texte:"Aucune erreur ajoutée : les cours sont les cours réels. Les alertes affichées proviennent des mouvements de marché.", appliquer(){}},
+  fige:{titre:"Cours figé (Airbus)", texte:"Le fournisseur de cours tombe en panne : le cours d'Airbus reste bloqué à 190,42 € du 02/12 au 04/12, alors qu'il a réellement gagné plus de 6 % le 02/12.",
+    appliquer(px){["2026-12-02","2026-12-03","2026-12-04"].forEach(d=>px.AIR[i_(d)]=px.AIR[i_("2026-12-01")]);}},
+  manque:{titre:"Cours manquant (BNP)", texte:"Le cours de BNP Paribas n'arrive pas le 09/12 : le système valorise la ligne à zéro.",
+    appliquer(px){px.BNP[i_("2026-12-09")]=null;}},
+  virgule:{titre:"Virgule décalée (LVMH)", texte:"Une saisie manuelle donne 3 950,50 € au lieu de 395,05 € pour LVMH le 08/12.",
+    appliquer(px){px.MC[i_("2026-12-08")]=3950.5;}},
+  quantite:{titre:"Quantité fausse (Sanofi)", texte:"Un zéro de trop : 22 000 titres Sanofi au lieu de 2 200 le 10/12.",
+    appliquer(px,qty){qty.SAN[i_("2026-12-10")]=22000;}}
+};
+let scen = "aucun";
+
+function jeu(nom){
+  const px={},qty={};
+  TICK.forEach(t=>{px[t]=DATA[t].slice();qty[t]=D.map(()=>Q0[t]);});
+  SC[nom].appliquer(px,qty);
+  return {px,qty};
+}
+function calcul(px,qty){
+  const out=[];let frais=0,prev=0;
+  D.forEach((d,i)=>{
+    let brut=0;
+    TICK.forEach(t=>{brut+=(px[t][i]||0)*qty[t][i];});
+    if(i>0){const j=(Date.parse(d)-Date.parse(D[i-1]))/864e5;frais+=prev*FRAIS*j/365;}
+    const an=brut+CASH-frais;
+    out.push({d,brut,an,vl:an/PARTS});prev=brut;
+  });
+  return out;
+}
+function controles(px,qty,c){
+  const al=[];
+  const add=(i,regle,niveau,motif,ligne)=>al.push({i,d:D[i],regle,niveau,motif,ligne});
+  for(let i=1;i<D.length;i++){
+    TICK.forEach(t=>{
+      const p=px[t][i],q=px[t][i-1];
+      if(p==null||p<=0){add(i,"Cours manquant","Critique",NOM[t]+" : aucun cours, ligne valorisée à zéro",t);return;}
+      if(q!=null&&q>0){
+        if(p===q){
+          let run=1,k=i-1;while(k>0&&px[t][k]===px[t][k-1]){run++;k--;}
+          add(i,"Cours inchangé",run>=2?"Critique":"À vérifier",NOM[t]+" : même cours que la veille ("+run+" jour"+(run>1?"s":"")+" de suite)",t);
+        }
+        const r=p/q-1;
+        if(Math.abs(r)>0.08)add(i,"Variation de cours",Math.abs(r)>0.20?"Critique":"À vérifier",NOM[t]+" : "+pc(r)+" en un jour",t);
+      } else if(q==null||q<=0){add(i,"Retour du cours","À vérifier",NOM[t]+" : le cours revient après une absence",t);}
+      if(qty[t][i]!==qty[t][i-1])add(i,"Quantité modifiée","Critique",NOM[t]+" : "+e0(qty[t][i-1])+" → "+e0(qty[t][i])+" titres sans opération enregistrée",t);
+    });
+    const rv=c[i].vl/c[i-1].vl-1, ri=IDX[i]/IDX[i-1]-1, ec=rv-ri;
+    if(Math.abs(rv)>0.03)add(i,"VL qui bouge trop","À vérifier","VL "+pc(rv)+" en un jour (seuil 3 %)",null);
+    if(Math.abs(ec)>0.04)add(i,"Écart avec l'indice","Critique","VL "+pc(rv)+" contre CAC 40 "+pc(ri),null);
+    else if(Math.abs(ec)>0.015)add(i,"Écart avec l'indice","À vérifier","VL "+pc(rv)+" contre CAC 40 "+pc(ri)+" (écart de "+(ec*100).toFixed(1).replace(".",",")+" points)",null);
+  }
+  return al;
+}
+
+/* ---------- affichage OPCVM ---------- */
+function rendreOPC(){
+  const {px,qty}=jeu(scen), c=calcul(px,qty), ref=calcul(...Object.values(jeu("aucun"))), al=controles(px,qty,c);
+  document.getElementById("texteScenario").textContent=SC[scen].texte;
+  document.querySelectorAll("#boutons button").forEach(b=>b.classList.toggle("actif",b.dataset.s===scen));
+  const perf=c[c.length-1].vl/c[0].vl-1, perfI=IDX[IDX.length-1]/IDX[0]-1;
+  const crit=al.filter(a=>a.niveau==="Critique").length, ver=al.length-crit;
+  document.getElementById("cartes").innerHTML=
+    `<div class="carte"><span>VL au ${fr(D[0])}</span><b>${e2(c[0].vl)} €</b></div>`+
+    `<div class="carte"><span>VL au ${fr(D[D.length-1])}</span><b>${e2(c[c.length-1].vl)} €</b></div>`+
+    `<div class="carte"><span>Fonds sur le mois</span><b>${pc(perf)}</b></div>`+
+    `<div class="carte"><span>CAC 40 sur le mois</span><b>${pc(perfI)}</b></div>`+
+    `<div class="carte"><span>Alertes critiques</span><b>${crit}</b></div>`+
+    `<div class="carte"><span>Alertes à vérifier</span><b>${ver}</b></div>`;
+  // impact de l'erreur sur les porteurs
+  let imp="";
+  if(scen!=="aucun"){
+    let m=0,mi=0;c.forEach((x,i)=>{const g=Math.abs(x.vl/ref[i].vl-1);if(g>m){m=g;mi=i;}});
+    const eur=Math.abs(c[mi].an-ref[mi].an);
+    const trouve=al.some(a=>a.i>=1);
+    imp=`<div class="attention"><b>Effet de l'erreur :</b> le ${fr(D[mi])}, la VL affichée est de ${e2(c[mi].vl)} € au lieu de ${e2(ref[mi].vl)} €, soit un écart de ${(m*100).toFixed(1).replace(".",",")} %
+    (${e0(eur)} € sur l'actif net du fonds). Sans contrôle, les porteurs qui achètent ou vendent ce jour-là le feraient à un mauvais prix.
+    Le contrôle ${trouve?"<b>a levé "+al.length+" alerte(s)</b> : voir le tableau ci-dessous":"n'a rien vu"}.</div>`;
+  }
+  document.getElementById("impact").innerHTML=imp;
+  // graphique
+  const W=900,H=270,L=46,R=12,T=14,B=26;
+  const base=c[0].vl, b2=IDX[0];
+  const sv=c.map(x=>x.vl/base*100), si=IDX.map(x=>x/b2*100);
+  const rr=ref.map(x=>x.vl/base*100);
+  const lo=Math.min(...rr,...si)-2, hi=Math.max(...rr,...si)+2;
+  const X=i=>L+i*(W-L-R)/(D.length-1), Y=v=>T+(1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo))*(H-T-B);
+  const ligne=(s,col,w,dash)=>`<polyline fill="none" stroke="${col}" stroke-width="${w}" ${dash?'stroke-dasharray="5 4"':''} points="${s.map((v,i)=>X(i)+","+Y(v)).join(" ")}"/>`;
+  let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="VL du fonds et CAC 40">`;
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;svg+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6ecf5"/><text x="${L-6}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="#55637c">${v.toFixed(0)}</text>`;}
+  [...new Set(al.map(a=>a.i))].forEach(i=>{svg+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="#e53935" stroke-opacity=".35" stroke-width="3"/>`;});
+  svg+=ligne(si,"#c8920f",1.6,true)+ligne(sv,"#12336b",2.2,false);
+  [0,5,10,15,20,22].forEach(i=>{svg+=`<text x="${X(i)}" y="${H-8}" font-size="11" text-anchor="middle" fill="#55637c">${fr(D[i])}</text>`;});
+  svg+=`<text x="${L+6}" y="${T+12}" font-size="12" fill="#12336b">— VL du fonds</text><text x="${L+110}" y="${T+12}" font-size="12" fill="#8a6100">- - CAC 40</text></svg>`;
+  document.getElementById("graphique").innerHTML=svg;
+  // alertes
+  let t="";
+  if(!al.length)t="<p>Aucune alerte.</p>";
+  else{t="<table><tr><th>Date</th><th>Contrôle</th><th>Niveau</th><th>Détail</th></tr>";
+    al.forEach(a=>{t+=`<tr class="${a.niveau==="Critique"?"rouge":"orange"}"><td>${fr(a.d)}</td><td>${a.regle}</td><td>${a.niveau}</td><td>${a.motif}</td></tr>`;});
+    t+="</table>";}
+  document.getElementById("alertes").innerHTML=t;
+  // détail
+  let d="<table><tr><th>Date</th>"+TICK.map(k=>`<th class="n">${NOM[k]}</th>`).join("")+"<th class='n'>Actif net (€)</th><th class='n'>VL (€)</th><th class='n'>VL jour</th><th class='n'>CAC 40 jour</th></tr>";
+  D.forEach((x,i)=>{
+    const rv=i?c[i].vl/c[i-1].vl-1:null, ri=i?IDX[i]/IDX[i-1]-1:null;
+    const a=al.filter(z=>z.i===i);
+    const cl=t=>{const z=a.filter(y=>y.ligne===t);return z.length?(z.some(y=>y.niveau==="Critique")?"flag":"flag2"):"";};
+    const vlflag=a.some(y=>!y.ligne)?(a.filter(y=>!y.ligne).some(y=>y.niveau==="Critique")?"flag":"flag2"):"";
+    d+=`<tr><td>${fr(x)}</td>`+TICK.map(k=>`<td class="n ${cl(k)}">${px[k][i]==null?"—":e2(px[k][i])}</td>`).join("")+
+       `<td class="n">${e0(c[i].an)}</td><td class="n ${vlflag}">${e2(c[i].vl)}</td><td class="n">${rv==null?"":pc(rv)}</td><td class="n">${ri==null?"":pc(ri)}</td></tr>`;
+  });
+  document.getElementById("detail").innerHTML=d+"</table>";
+}
+const bt=document.getElementById("boutons");
+Object.keys(SC).forEach(k=>{const b=document.createElement("button");b.textContent=SC[k].titre;b.dataset.s=k;b.onclick=()=>{scen=k;rendreOPC();};bt.appendChild(b);});
+
+/* ---------- private equity (chiffres inventés) ---------- */
+const AUJ="2026-12-17", ENGAGE=1000000, DEJA=290000, NAV0=300000;
+const PE=[
+ {t:"T1 2026",d:"2026-03-31",appel:100000,appelCompta:100000,dist:0,distBanque:0,distCompta:0,gain:5000,navGP:405000},
+ {t:"T2 2026",d:"2026-06-30",appel:150000,appelCompta:150000,dist:0,distBanque:0,distCompta:0,gain:12000,navGP:567000},
+ {t:"T3 2026",d:"2026-09-30",appel:52500,appelCompta:50000,dist:30000,distBanque:30000,distCompta:0,gain:-20000,navGP:578000}
+];
+function rendrePE(){
+  let nav=NAV0,paye=DEJA,distTot=0,al=[],h="<table><tr><th>Trimestre</th><th class='n'>Valeur précédente</th><th class='n'>+ Appels (avis)</th><th class='n'>− Distributions</th><th class='n'>+ Gain / perte</th><th class='n'>= Valeur attendue</th><th class='n'>Valeur du gérant</th><th class='n'>Écart</th></tr>";
+  PE.forEach(q=>{
+    const att=nav+q.appel-q.dist+q.gain, ec=q.navGP-att, pcE=ec/att;
+    h+=`<tr class="${Math.abs(pcE)>0.01?'orange':''}"><td>${q.t}</td><td class="n">${e0(nav)}</td><td class="n">${e0(q.appel)}</td><td class="n">${e0(q.dist)}</td><td class="n">${e0(q.gain)}</td><td class="n">${e0(att)}</td><td class="n">${e0(q.navGP)}</td><td class="n">${e0(ec)} (${pc(pcE)})</td></tr>`;
+    if(Math.abs(pcE)>0.01)al.push(["À vérifier",q.t,"Cohérence de la valeur",`La valeur donnée par le gérant (${e0(q.navGP)} €) ne correspond pas aux flux : valeur attendue ${e0(att)} €, écart de ${e0(ec)} €. Demander le détail au gérant.`]);
+    if(q.appelCompta!==q.appel)al.push(["Critique",q.t,"Appel de fonds",`Avis du gérant : ${e0(q.appel)} €. Comptabilisé : ${e0(q.appelCompta)} €. Écart de ${e0(q.appel-q.appelCompta)} € (frais non pris en compte ?). À corriger avant le paiement ou la clôture.`]);
+    if(q.distBanque!==q.distCompta)al.push(["Critique",q.t,"Distribution",`${e0(q.distBanque)} € reçus à la banque, ${e0(q.distCompta)} € comptabilisés : suspens de ${e0(q.distBanque-q.distCompta)} € à justifier.`]);
+    if(Math.abs(q.gain/att)>0.15)al.push(["À vérifier",q.t,"Performance du trimestre","Gain ou perte de plus de 15 % en un trimestre."]);
+    nav=q.navGP;paye+=q.appel;distTot+=q.dist;
+  });
+  const last=PE[PE.length-1], age=Math.round((Date.parse(AUJ)-Date.parse(last.d))/864e5);
+  if(age>90)al.push(["À vérifier","Aujourd'hui","Âge de la valeur",`Dernière valeur datée du ${fr(last.d)}/${last.d.slice(0,4)}, il y a ${age} jours : relancer le gérant.`]);
+  if(paye>ENGAGE)al.push(["Critique","Aujourd'hui","Engagement","Le total appelé dépasse l'engagement."]);
+  document.getElementById("peTable").innerHTML=h+"</table>";
+  const dpi=distTot/paye, tvpi=(nav+distTot)/paye;
+  document.getElementById("peCartes").innerHTML=
+    `<div class="carte"><span>Déjà appelé (cumul)</span><b>${e0(paye)} €</b></div>`+
+    `<div class="carte"><span>Part de l'engagement appelée</span><b>${(paye/ENGAGE*100).toFixed(1).replace(".",",")} %</b></div>`+
+    `<div class="carte"><span>Reste à appeler</span><b>${e0(ENGAGE-paye)} €</b></div>`+
+    `<div class="carte"><span>Âge de la dernière valeur</span><b>${age} jours</b></div>`+
+    `<div class="carte"><span>DPI (argent déjà rendu ÷ versé)</span><b>${dpi.toFixed(2).replace(".",",")}</b></div>`+
+    `<div class="carte"><span>TVPI ((valeur + rendu) ÷ versé)</span><b>${tvpi.toFixed(2).replace(".",",")}</b></div>`;
+  let t="<table><tr><th>Niveau</th><th>Période</th><th>Contrôle</th><th>Détail</th></tr>";
+  al.forEach(a=>{t+=`<tr class="${a[0]==="Critique"?"rouge":"orange"}"><td>${a[0]}</td><td>${a[1]}</td><td>${a[2]}</td><td>${a[3]}</td></tr>`;});
+  document.getElementById("peAlertes").innerHTML=t+"</table>";
+}
+
+/* ---------- onglets ---------- */
+document.querySelectorAll(".onglets button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".onglets button").forEach(x=>x.classList.toggle("actif",x===b));
+  document.querySelectorAll("section.onglet").forEach(s=>s.classList.toggle("actif",s.id===b.dataset.o));
+});
+rendreOPC();rendrePE();
+</script>
+</body>
+</html>
